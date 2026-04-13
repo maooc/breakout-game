@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>打砖块游戏</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #1a1a2e, #16213e);
+            font-family: 'Arial', sans-serif;
+        }
+        .game-container {
+            text-align: center;
+        }
+        canvas {
+            border: 3px solid #0f3460;
+            border-radius: 8px;
+            box-shadow: 0 0 30px rgba(0, 150, 255, 0.3);
+        }
+        .info {
+            margin-top: 20px;
+            color: #e94560;
+            font-size: 18px;
+        }
+        .controls {
+            margin-top: 10px;
+            color: #888;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+        <div class="info">
+            <span>分数: <span id="score">0</span></span>
+            <span style="margin-left: 30px;">生命: <span id="lives">3</span></span>
+            <span style="margin-left: 30px;">关卡: <span id="level">1</span></span>
+        </div>
+        <div class="controls">
+            ← → 或 A D: 移动挡板 | 空格: 暂停
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const COLORS = {
+            background: '#1a1a2e',
+            paddle: '#e94560',
+            ball: '#00d9ff',
+            brick: ['#ff6b6b', '#feca57', '#48dbfb', '#ff9ff3', '#54a0ff']
+        };
+
+        class Ball {
+            constructor() {
+                this.radius = 10;
+                this.reset();
+            }
+
+            reset() {
+                this.x = canvas.width / 2;
+                this.y = canvas.height - 50;
+                this.dx = 4;
+                this.dy = -4;
+                this.speed = 5;
+            }
+
+            draw() {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = COLORS.ball;
+                ctx.fill();
+                ctx.closePath();
+            }
+
+            update() {
+                this.x += this.dx;
+                this.y += this.dy;
+
+                if (this.x - this.radius < 0 || this.x + this.radius > canvas.width) {
+                    this.dx = -this.dx;
+                }
+
+                if (this.y - this.radius < 0) {
+                    this.dy = -this.dy;
+                }
+            }
+        }
+
+        class Paddle {
+            constructor() {
+                this.width = 120;
+                this.height = 15;
+                this.x = (canvas.width - this.width) / 2;
+                this.y = canvas.height - 30;
+                this.speed = 8;
+            }
+
+            draw() {
+                ctx.fillStyle = COLORS.paddle;
+                ctx.fillRect(this.x, this.y, this.width, this.height);
+
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+                ctx.fillRect(this.x, this.y, this.width, 3);
+            }
+
+            move(direction) {
+                this.x += direction * this.speed;
+
+                if (this.x < 0) {
+                    this.x = 0;
+                }
+                if (this.x + this.width > canvas.width) {
+                    this.x = canvas.width - this.width;
+                }
+            }
+        }
+
+        class Brick {
+            constructor(x, y, width, height, color) {
+                this.x = x;
+                this.y = y;
+                this.width = width;
+                this.height = height;
+                this.color = color;
+                this.status = 1;
+            }
+
+            draw() {
+                if (this.status === 1) {
+                    ctx.fillStyle = this.color;
+                    ctx.fillRect(this.x, this.y, this.width, this.height);
+
+                    ctx.strokeStyle = 'rgba(0, 0, 0, 0.3)';
+                    ctx.strokeRect(this.x, this.y, this.width, this.height);
+
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+                    ctx.fillRect(this.x, this.y, this.width, this.height / 3);
+                }
+            }
+        }
+
+        class Game {
+            constructor() {
+                this.ball = new Ball();
+                this.paddle = new Paddle();
+                this.bricks = [];
+                this.score = 0;
+                this.lives = 3;
+                this.level = 1;
+                this.paused = false;
+                this.gameOver = false;
+                this.keys = {};
+
+                this.createBricks();
+                this.setupControls();
+                this.gameLoop();
+            }
+
+            createBricks() {
+                this.bricks = [];
+                const rows = 5 + this.level;
+                const cols = 8;
+                const padding = 10;
+                const brickWidth = (canvas.width - (cols + 1) * padding) / cols;
+                const brickHeight = 25;
+
+                for (let row = 0; row < rows; row++) {
+                    for (let col = 0; col < cols; col++) {
+                        const x = padding + col * (brickWidth + padding);
+                        const y = padding + row * (brickHeight + padding);
+                        const color = COLORS.brick[row % COLORS.brick.length];
+                        this.bricks.push(new Brick(x, y, brickWidth, brickHeight, color));
+                    }
+                }
+            }
+
+            setupControls() {
+                document.addEventListener('keydown', (e) => {
+                    this.keys[e.key] = true;
+
+                    if (e.key === ' ') {
+                        this.paused = !this.paused;
+                    }
+
+                    if (e.key === 'r' || e.key === 'R') {
+                        if (this.gameOver) {
+                            this.reset();
+                        }
+                    }
+                });
+
+                document.addEventListener('keyup', (e) => {
+                    this.keys[e.key] = false;
+                });
+            }
+
+            reset() {
+                this.ball.reset();
+                this.paddle.x = (canvas.width - this.paddle.width) / 2;
+                this.score = 0;
+                this.lives = 3;
+                this.level = 1;
+                this.gameOver = false;
+                this.createBricks();
+                this.updateUI();
+            }
+
+            checkCollision() {
+                const ball = this.ball;
+                const paddle = this.paddle;
+
+                if (ball.x > paddle.x &&
+                    ball.x < paddle.x + paddle.width &&
+                    ball.y + ball.radius > paddle.y &&
+                    ball.y - ball.radius < paddle.y + paddle.height) {
+
+                    ball.dy = -Math.abs(ball.dy);
+
+                    const hitPoint = (ball.x - paddle.x) / paddle.width;
+                    ball.dx = (hitPoint - 0.5) * 8;
+                }
+
+                for (let i = 0; i < this.bricks.length; i++) {
+                    const brick = this.bricks[i];
+
+                    if (brick.status === 1) {
+                        if (ball.x > brick.x &&
+                            ball.x < brick.x + brick.width &&
+                            ball.y > brick.y &&
+                            ball.y < brick.y + brick.height) {
+
+                            ball.dy = -ball.dy;
+                            brick.status = 0;
+                            this.score += 10 * this.level;
+
+                            this.checkLevelComplete();
+                        }
+                    }
+                }
+
+                if (ball.y + ball.radius > canvas.height) {
+                    this.lives--;
+                    this.updateUI();
+
+                    if (this.lives <= 0) {
+                        this.gameOver = true;
+                    } else {
+                        ball.reset();
+                    }
+                }
+            }
+
+            checkLevelComplete() {
+                const remainingBricks = this.bricks.filter(b => b.status === 1);
+
+                if (remainingBricks.length === 0) {
+                    this.level++;
+                    this.ball.speed += 1;
+                    this.createBricks();
+                    this.ball.reset();
+                    this.updateUI();
+                }
+            }
+
+            update() {
+                if (this.paused || this.gameOver) {
+                    return;
+                }
+
+                if (this.keys['ArrowLeft'] || this.keys['a'] || this.keys['A']) {
+                    this.paddle.move(-1);
+                }
+                if (this.keys['ArrowRight'] || this.keys['d'] || this.keys['D']) {
+                    this.paddle.move(1);
+                }
+
+                this.ball.update();
+                this.checkCollision();
+                this.updateUI();
+            }
+
+            updateUI() {
+                document.getElementById('score').textContent = this.score;
+                document.getElementById('lives').textContent = this.lives;
+                document.getElementById('level').textContent = this.level;
+            }
+
+            draw() {
+                ctx.fillStyle = COLORS.background;
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                for (const brick of this.bricks) {
+                    brick.draw();
+                }
+
+                this.paddle.draw();
+                this.ball.draw();
+
+                if (this.paused) {
+                    ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                    ctx.fillStyle = '#fff';
+                    ctx.font = '48px Arial';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('暂停', canvas.width / 2, canvas.height / 2);
+                }
+
+                if (this.gameOver) {
+                    ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                    ctx.fillStyle = '#e94560';
+                    ctx.font = '48px Arial';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('游戏结束', canvas.width / 2, canvas.height / 2);
+
+                    ctx.fillStyle = '#fff';
+                    ctx.font = '24px Arial';
+                    ctx.fillText(`最终分数: ${this.score}`, canvas.width / 2, canvas.height / 2 + 50);
+                    ctx.fillText('按 R 重新开始', canvas.width / 2, canvas.height / 2 + 90);
+                }
+            }
+
+            gameLoop() {
+                this.update();
+                this.draw();
+                requestAnimationFrame(() => this.gameLoop());
+            }
+        }
+
+        const game = new Game();
+    </script>
+</body>
+</html>
