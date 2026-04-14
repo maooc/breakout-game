@@ -65,15 +65,26 @@
         class Ball {
             constructor() {
                 this.radius = 10;
+                this.speed = 5;
                 this.reset();
             }
 
             reset() {
                 this.x = canvas.width / 2;
                 this.y = canvas.height - 50;
-                this.dx = 4;
-                this.dy = -4;
-                this.speed = 5;
+                const angle = -Math.PI / 4 + (Math.random() - 0.5) * 0.5;
+                this.dx = Math.cos(angle) * this.speed;
+                this.dy = Math.sin(angle) * this.speed;
+            }
+
+            updateSpeed(newSpeed) {
+                const currentSpeed = Math.sqrt(this.dx * this.dx + this.dy * this.dy);
+                if (currentSpeed > 0) {
+                    const ratio = newSpeed / currentSpeed;
+                    this.dx *= ratio;
+                    this.dy *= ratio;
+                }
+                this.speed = newSpeed;
             }
 
             draw() {
@@ -88,12 +99,18 @@
                 this.x += this.dx;
                 this.y += this.dy;
 
-                if (this.x - this.radius < 0 || this.x + this.radius > canvas.width) {
-                    this.dx = -this.dx;
+                if (this.x - this.radius < 0) {
+                    this.x = this.radius;
+                    this.dx = Math.abs(this.dx);
+                }
+                if (this.x + this.radius > canvas.width) {
+                    this.x = canvas.width - this.radius;
+                    this.dx = -Math.abs(this.dx);
                 }
 
                 if (this.y - this.radius < 0) {
-                    this.dy = -this.dy;
+                    this.y = this.radius;
+                    this.dy = Math.abs(this.dy);
                 }
             }
         }
@@ -221,27 +238,45 @@
                 const ball = this.ball;
                 const paddle = this.paddle;
 
-                if (ball.x > paddle.x &&
-                    ball.x < paddle.x + paddle.width &&
+                if (ball.x + ball.radius > paddle.x &&
+                    ball.x - ball.radius < paddle.x + paddle.width &&
                     ball.y + ball.radius > paddle.y &&
                     ball.y - ball.radius < paddle.y + paddle.height) {
 
-                    ball.dy = -Math.abs(ball.dy);
-
                     const hitPoint = (ball.x - paddle.x) / paddle.width;
-                    ball.dx = (hitPoint - 0.5) * 8;
+                    const angle = (hitPoint - 0.5) * Math.PI * 0.7;
+                    ball.dx = Math.sin(angle) * ball.speed;
+                    ball.dy = -Math.cos(angle) * ball.speed;
+                    ball.y = paddle.y - ball.radius;
                 }
 
                 for (let i = 0; i < this.bricks.length; i++) {
                     const brick = this.bricks[i];
 
                     if (brick.status === 1) {
-                        if (ball.x > brick.x &&
-                            ball.x < brick.x + brick.width &&
-                            ball.y > brick.y &&
-                            ball.y < brick.y + brick.height) {
+                        if (ball.x + ball.radius > brick.x &&
+                            ball.x - ball.radius < brick.x + brick.width &&
+                            ball.y + ball.radius > brick.y &&
+                            ball.y - ball.radius < brick.y + brick.height) {
 
-                            ball.dy = -ball.dy;
+                            const brickCenterX = brick.x + brick.width / 2;
+                            const brickCenterY = brick.y + brick.height / 2;
+                            const dx = ball.x - brickCenterX;
+                            const dy = ball.y - brickCenterY;
+                            const halfWidth = brick.width / 2 + ball.radius;
+                            const halfHeight = brick.height / 2 + ball.radius;
+
+                            const overlapX = halfWidth - Math.abs(dx);
+                            const overlapY = halfHeight - Math.abs(dy);
+
+                            if (overlapX < overlapY) {
+                                ball.dx = -ball.dx;
+                                ball.x += dx > 0 ? overlapX : -overlapX;
+                            } else {
+                                ball.dy = -ball.dy;
+                                ball.y += dy > 0 ? overlapY : -overlapY;
+                            }
+
                             brick.status = 0;
                             this.score += 10 * this.level;
 
@@ -267,7 +302,7 @@
 
                 if (remainingBricks.length === 0) {
                     this.level++;
-                    this.ball.speed += 1;
+                    this.ball.updateSpeed(this.ball.speed + 1);
                     this.createBricks();
                     this.ball.reset();
                     this.updateUI();
