@@ -65,15 +65,17 @@
         class Ball {
             constructor() {
                 this.radius = 10;
+                this.initialSpeed = 5;
+                this.speed = this.initialSpeed;
                 this.reset();
             }
 
             reset() {
                 this.x = canvas.width / 2;
                 this.y = canvas.height - 50;
-                this.dx = 4;
-                this.dy = -4;
-                this.speed = 5;
+                const angle = -Math.PI / 4;
+                this.dx = this.speed * Math.cos(angle);
+                this.dy = this.speed * Math.sin(angle);
             }
 
             draw() {
@@ -207,6 +209,7 @@
             }
 
             reset() {
+                this.ball.speed = this.ball.initialSpeed;
                 this.ball.reset();
                 this.paddle.x = (canvas.width - this.paddle.width) / 2;
                 this.score = 0;
@@ -236,12 +239,25 @@
                     const brick = this.bricks[i];
 
                     if (brick.status === 1) {
-                        if (ball.x > brick.x &&
-                            ball.x < brick.x + brick.width &&
-                            ball.y > brick.y &&
-                            ball.y < brick.y + brick.height) {
+                        if (ball.x + ball.radius > brick.x &&
+                            ball.x - ball.radius < brick.x + brick.width &&
+                            ball.y + ball.radius > brick.y &&
+                            ball.y - ball.radius < brick.y + brick.height) {
 
-                            ball.dy = -ball.dy;
+                            const overlapLeft = ball.x + ball.radius - brick.x;
+                            const overlapRight = brick.x + brick.width - (ball.x - ball.radius);
+                            const overlapTop = ball.y + ball.radius - brick.y;
+                            const overlapBottom = brick.y + brick.height - (ball.y - ball.radius);
+
+                            const minOverlapX = Math.min(overlapLeft, overlapRight);
+                            const minOverlapY = Math.min(overlapTop, overlapBottom);
+
+                            if (minOverlapX < minOverlapY) {
+                                ball.dx = -ball.dx;
+                            } else {
+                                ball.dy = -ball.dy;
+                            }
+
                             brick.status = 0;
                             this.score += 10 * this.level;
 
